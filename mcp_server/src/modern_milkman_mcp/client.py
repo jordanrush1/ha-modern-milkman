@@ -211,15 +211,26 @@ class ModernMilkmanMCPClient:
 
         _, user_state = await self._request("GET", "user/state", allow_statuses=(200,))
         user_state = user_state if isinstance(user_state, dict) else {}
+        auth_payload = await self._optional_get("auth")
+        auth_payload = auth_payload if isinstance(auth_payload, dict) else None
         customer = user_state.get("customer") or {}
-        user = customer.get("user") or user_state.get("user") or {}
-        customer_id = user.get("customerId")
-        hub_id = user.get("hubId")
+        state_user = customer.get("user") or user_state.get("user") or {}
+        auth_user = (auth_payload or {}).get("user") or {}
+        customer_id = (
+            auth_user.get("customerId")
+            or state_user.get("customerId")
+            or customer.get("customerId")
+        )
+        hub_id = (
+            auth_user.get("hubId")
+            or state_user.get("hubId")
+            or customer.get("hubId")
+        )
 
         from_moved = current_date - timedelta(days=7)
         to_moved = current_date + timedelta(days=max(7, calendar_weeks * 7) + 14)
 
-        next_delivery, subscriptions, wastage, cutoff, moved, balance, invoices, parcels = (
+        next_delivery, subscriptions, wastage, cutoff, moved, balance, invoices, parcels, categories = (
             await asyncio.gather(
                 self._optional_get("delivery/next"),
                 self._optional_get("subscriptions"),
@@ -235,6 +246,7 @@ class ModernMilkmanMCPClient:
                 self._optional_get(f"invoices/customer-balance-claims/{customer_id}") if customer_id is not None else asyncio.sleep(0, result=None),
                 self._optional_get("invoices"),
                 self._optional_get("parcels"),
+                self._optional_get("category", params={"hubId": str(hub_id)}) if hub_id is not None else self._optional_get("category"),
             )
         )
         previous = (
@@ -295,6 +307,8 @@ class ModernMilkmanMCPClient:
             balance_payload=balance,
             invoices_payload=invoices if isinstance(invoices, list) else [],
             parcels_payload=parcels,
+            auth_payload=auth_payload,
+            categories_payload=categories if isinstance(categories, dict) else None,
             today=current_date,
             now=current_dt,
             horizon_weeks=calendar_weeks,

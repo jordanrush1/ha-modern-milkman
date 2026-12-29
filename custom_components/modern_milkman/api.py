@@ -269,6 +269,11 @@ class ModernMilkmanClient:
         data = await self._async_optional_get("invoices")
         return data if isinstance(data, list) else []
 
+    async def async_get_categories(self, hub_id: Any = None) -> dict[str, Any] | None:
+        params = {"hubId": str(hub_id)} if hub_id is not None else None
+        data = await self._async_optional_get("category", params=params)
+        return data if isinstance(data, dict) else None
+
     async def async_get_parcels(self) -> Any:
         return await self._async_optional_get("parcels")
 
@@ -285,11 +290,23 @@ class ModernMilkmanClient:
         current_dt = now or datetime.now()
         current_date = today or current_dt.date()
 
-        user_state = await self.async_get_user_state()
+        user_state, auth_payload = await asyncio.gather(
+            self.async_get_user_state(),
+            self.async_get_auth(),
+        )
         customer = user_state.get("customer") or {}
-        user = customer.get("user") or user_state.get("user") or {}
-        customer_id = user.get("customerId")
-        hub_id = user.get("hubId")
+        state_user = customer.get("user") or user_state.get("user") or {}
+        auth_user = (auth_payload or {}).get("user") or {}
+        customer_id = (
+            auth_user.get("customerId")
+            or state_user.get("customerId")
+            or customer.get("customerId")
+        )
+        hub_id = (
+            auth_user.get("hubId")
+            or state_user.get("hubId")
+            or customer.get("hubId")
+        )
 
         from_moved = current_date - timedelta(days=7)
         to_moved = current_date + timedelta(days=max(7, calendar_weeks * 7) + 14)
@@ -303,6 +320,7 @@ class ModernMilkmanClient:
             self.async_get_account_balance(customer_id),
             self.async_get_invoices(),
             self.async_get_parcels(),
+            self.async_get_categories(hub_id),
         ]
         if history_days > 0 and customer_id is not None:
             coros.append(
@@ -321,6 +339,7 @@ class ModernMilkmanClient:
                 balance,
                 invoices,
                 parcels,
+                categories,
                 previous,
             ) = await asyncio.gather(*coros)
         else:
@@ -333,6 +352,7 @@ class ModernMilkmanClient:
                 balance,
                 invoices,
                 parcels,
+                categories,
             ) = await asyncio.gather(*coros)
             previous = []
 
@@ -379,6 +399,8 @@ class ModernMilkmanClient:
             balance_payload=balance,
             invoices_payload=invoices,
             parcels_payload=parcels,
+            auth_payload=auth_payload,
+            categories_payload=categories,
             today=current_date,
             now=current_dt,
             horizon_weeks=calendar_weeks,

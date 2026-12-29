@@ -173,7 +173,7 @@ def _safe_int(value: Any, default: int = 1) -> int:
         return default
 
 
-def _build_title_map(titles_payload: Any) -> dict[int, str]:
+def _build_title_map(titles_payload: Any, categories_payload: Any = None) -> dict[int, str]:
     result: dict[int, str] = {}
     rows: list[Any] = []
     if isinstance(titles_payload, dict):
@@ -183,19 +183,38 @@ def _build_title_map(titles_payload: Any) -> dict[int, str]:
     for row in rows:
         if not isinstance(row, dict):
             continue
-        pid = row.get("productId")
+        pid = row.get("productItemId")
         if pid is None:
-            pid = row.get("productItemId")
+            pid = row.get("productId")
         name = row.get("title") or row.get("name") or row.get("productName")
         if pid is not None and name:
             try:
                 result[int(pid)] = str(name)
             except (TypeError, ValueError):
                 continue
+
+    if isinstance(categories_payload, dict):
+        for cat in categories_payload.get("categories") or []:
+            if not isinstance(cat, dict):
+                continue
+            for prod in cat.get("products") or []:
+                if not isinstance(prod, dict):
+                    continue
+                name = prod.get("title") or prod.get("name") or prod.get("productName")
+                if not name:
+                    continue
+                for key in ("productItemId", "productId", "id"):
+                    pid = prod.get(key)
+                    if pid is None:
+                        continue
+                    try:
+                        result.setdefault(int(pid), str(name))
+                    except (TypeError, ValueError):
+                        continue
     return result
 
 
-def _build_price_map(prices_payload: Any) -> dict[int, float]:
+def _build_price_map(prices_payload: Any, categories_payload: Any = None) -> dict[int, float]:
     result: dict[int, float] = {}
     rows: list[Any] = []
     if isinstance(prices_payload, list):
@@ -205,9 +224,9 @@ def _build_price_map(prices_payload: Any) -> dict[int, float]:
     for row in rows:
         if not isinstance(row, dict):
             continue
-        pid = row.get("productId")
+        pid = row.get("productItemId")
         if pid is None:
-            pid = row.get("productItemId")
+            pid = row.get("productId")
         price = None
         for key in ("price", "unitPrice", "currentPrice", "retailPrice", "amount"):
             if key in row and row[key] is not None:
@@ -219,6 +238,30 @@ def _build_price_map(prices_payload: Any) -> dict[int, float]:
                 result[int(pid)] = round(price, 2)
             except (TypeError, ValueError):
                 continue
+
+    if isinstance(categories_payload, dict):
+        for cat in categories_payload.get("categories") or []:
+            if not isinstance(cat, dict):
+                continue
+            for prod in cat.get("products") or []:
+                if not isinstance(prod, dict):
+                    continue
+                price = None
+                for key in ("price", "unitPrice", "currentPrice", "retailPrice", "amount"):
+                    if key in prod and prod[key] is not None:
+                        price = _safe_float(prod[key])
+                        if price is not None:
+                            break
+                if price is None:
+                    continue
+                for key in ("productItemId", "productId", "id"):
+                    pid = prod.get(key)
+                    if pid is None:
+                        continue
+                    try:
+                        result.setdefault(int(pid), round(price, 2))
+                    except (TypeError, ValueError):
+                        continue
     return result
 
 
@@ -347,6 +390,8 @@ def build_snapshot_projections(
     balance_payload: Any = None,
     invoices_payload: Any = None,
     parcels_payload: Any = None,
+    auth_payload: dict[str, Any] | None = None,
+    categories_payload: Any = None,
     today: date | None = None,
     now: datetime | None = None,
     horizon_weeks: int = 8,
@@ -357,15 +402,31 @@ def build_snapshot_projections(
     current_date = today or current_dt.date()
 
     customer = (user_state or {}).get("customer") or {}
-    user = customer.get("user") or (user_state or {}).get("user") or {}
+    state_user = customer.get("user") or (user_state or {}).get("user") or {}
+    auth_user = (auth_payload or {}).get("user") or (auth_payload if isinstance(auth_payload, dict) and "customerId" in auth_payload else {})
+    # Merge auth_user (authoritative for customerId/hubId/areaId/availableDays) with user_state
+    user: dict[str, Any] = {}
+    if isinstance(customer, dict):
+        for key in ("customerId", "hubId", "areaId", "availableDays", "forename", "surname"):
+            if customer.get(key) is not None:
+                user[key] = customer.get(key)
+    if isinstance(state_user, dict):
+        for k, v in state_user.items():
+            if v is not None:
+                user[k] = v
+    if isinstance(auth_user, dict):
+        for k, v in auth_user.items():
+            if v is not None:
+                user[k] = v
+
     forename = str(user.get("forename") or "").strip()
     surname = str(user.get("surname") or "").strip()
     account_name = f"{forename} {surname}".strip() or "Modern Milkman"
     available_days_mask = user.get("availableDays") or 0
     available_days = decode_available_days(available_days_mask)
 
-    title_map = _build_title_map(product_titles_payload)
-    price_map = _build_price_map(product_prices_payload)
+    title_map = _build_title_map(product_titles_payload, categories_payload)
+    price_map = _build_price_map(product_prices_payload, categories_payload)
 
     # Seed title map from next_delivery items as well (authoritative names)
     next_items_raw = (next_delivery or {}).get("items") or []

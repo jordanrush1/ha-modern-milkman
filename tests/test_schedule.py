@@ -153,6 +153,54 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(events_by_date["2027-01-12"]["moved_from"], "2027-01-11")
         self.assertEqual(events_by_date["2027-01-12"]["summary"], "Milkround (Moved)")
 
+    def test_auth_and_categories_enrichment(self) -> None:
+        snap = schedule.build_snapshot_projections(
+            user_state={"customer": {"user": {"forename": "Alex", "surname": "Doe"}}},
+            auth_payload={
+                "user": {
+                    "customerId": 99,
+                    "hubId": 12,
+                    "areaId": 4,
+                    "availableDays": 1 | 4 | 16,
+                }
+            },
+            next_delivery=None,
+            subscriptions_payload={
+                "subscriptionItems": [
+                    {
+                        "subscriptionItemId": 1,
+                        "productItemId": 3978,
+                        "isOneTime": False,
+                        "paused": False,
+                        "state": 1,
+                        "subscriptionItemSchedules": [{"day": 4, "quantity": 2, "frequencyWeeks": 1}],
+                    }
+                ]
+            },
+            moved_deliveries=[],
+            previous_deliveries=[],
+            wastage={"bottlesSaved": 10},
+            cutoff_payload=None,
+            categories_payload={
+                "categories": [
+                    {
+                        "products": [
+                            {"productItemId": 3978, "title": "Whole Milk 1pt", "price": 1.35}
+                        ]
+                    }
+                ]
+            },
+            today=date(2026, 12, 29),
+            now=datetime(2026, 12, 29, 12, 0),
+            horizon_weeks=2,
+        )
+        self.assertEqual(snap["account"]["customer_id"], 99)
+        self.assertEqual(snap["account"]["hub_id"], 12)
+        self.assertEqual(snap["account"]["available_days"], ["Monday", "Wednesday", "Friday"])
+        self.assertEqual(snap["active_subscriptions"][0]["productName"], "Whole Milk 1pt")
+        self.assertEqual(snap["active_subscriptions"][0]["unitPrice"], 1.35)
+        self.assertEqual(snap["calendar_events"][0]["total_cost"], 2.7)
+
 
 if __name__ == "__main__":
     unittest.main()

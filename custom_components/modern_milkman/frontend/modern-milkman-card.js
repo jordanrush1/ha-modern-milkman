@@ -647,9 +647,29 @@ class ModernMilkmanCard extends HTMLElement {
 
     const cutoffTime = snap.cutoff_time || "20:00";
     const cutoffPassed = Boolean(snap.is_passed_cutoff);
-    const cutoffPill = cutoffPassed
-      ? `<span class="pill pill-red">Cutoff passed (${escapeHtml(cutoffTime)})</span>`
-      : `<span class="pill pill-ok">Editable until ${escapeHtml(cutoffTime)}</span>`;
+    let cutoffPill = "";
+    if (!nextDate) {
+      cutoffPill = "";
+    } else if (days === 0) {
+      cutoffPill = `<span class="pill pill-accent">Out for delivery today</span>`;
+    } else if (days === 1) {
+      cutoffPill = cutoffPassed
+        ? `<span class="pill pill-red">Cutoff passed (${escapeHtml(cutoffTime)})</span>`
+        : `<span class="pill pill-ok">Editable until ${escapeHtml(cutoffTime)}</span>`;
+    } else if (typeof days === "number" && days > 1) {
+      const deadlineDt = new Date(`${nextDate}T12:00:00`);
+      deadlineDt.setDate(deadlineDt.getDate() - 1);
+      const deadlineStr = deadlineDt.toLocaleDateString("en-GB", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      });
+      cutoffPill = `<span class="pill pill-ok">Editable until ${escapeHtml(deadlineStr)}, ${escapeHtml(cutoffTime)}</span>`;
+    } else {
+      cutoffPill = cutoffPassed
+        ? `<span class="pill pill-red">Cutoff passed (${escapeHtml(cutoffTime)})</span>`
+        : `<span class="pill pill-ok">Editable until ${escapeHtml(cutoffTime)}</span>`;
+    }
 
     const moved = snap.upcoming_moved || [];
     const movedBanner = moved.length
