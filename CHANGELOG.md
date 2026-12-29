@@ -4,6 +4,21 @@ All notable changes to `ha-modern-milkman` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-29
+
+### Added
+- **Product catalog & one-time add-ons:** `extract_catalog` normalizes `GET /api/category?hubId=...` (including HTTPS thumbnails), powering new `add_item` HA service, `modern_milkman/add_item` WS command, MCP `mm_search_products` / `mm_add_item`, and the card's **Shop** tab.
+- **Edit repeat subscription quantities:** New `update_quantity` HA service, `modern_milkman/update_quantity` WS command, MCP `mm_update_quantity`, and `−`/`+` quantity steppers on the Next Delivery tab.
+- **Invoices & spend breakdown:** Rolling 7-day, 30-day, and this-month spend calculation plus `last_invoice_amount`, `spend_last_30_days`, and `spend_this_month` HA sensors, card spend summary strip, and MCP `mm_invoices`.
+- **Date-aware editability:** Added `binary_sensor.*_next_delivery_editable` so automations cleanly distinguish a future round from tomorrow's daily `20:00` cutoff.
+- **Lovelace card visual editor & polish:** Added `modern-milkman-card-editor` (`getConfigElement`), product thumbnails, and per-item Skip/Donate/Resume actions directly inside expanded Schedule rounds.
+- **Home Assistant automation blueprints:** Added `cutoff_reminder.yaml`, `bottles_out_reminder.yaml`, `moved_delivery_alert.yaml`, and `holiday_auto_pause.yaml` under `blueprints/automation/modern_milkman/`.
+
+### Fixed
+- Card cutoff pill is now date-aware instead of displaying daily cutoff status for deliveries more than 1 day away.
+- Merge `GET /api/auth` (`auth.user`) with `user/state` so `customerId`, `hubId`, `areaId`, and `availableDays` always resolve.
+- Enrich product titles and prices from `GET /api/category?hubId=...` when `products/titles` or `products/price` omit items.
+
 ## [1.0.0] - 2026-12-29
 
 ### Added

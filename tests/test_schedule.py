@@ -201,6 +201,56 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(snap["active_subscriptions"][0]["unitPrice"], 1.35)
         self.assertEqual(snap["calendar_events"][0]["total_cost"], 2.7)
 
+    def test_catalog_invoices_and_editability(self) -> None:
+        today = date(2026, 12, 29)
+        now = datetime(2026, 12, 29, 21, 0)  # after 20:00 cutoff
+        snap = schedule.build_snapshot_projections(
+            user_state={"customer": {"user": {"forename": "Alex", "surname": "Doe"}}},
+            next_delivery={
+                "deliveryDate": "2027-01-04",  # 6 days away -> still editable even after 20:00
+                "items": [{"productItemId": 101, "productName": "Oat Drink", "quantity": 1}],
+            },
+            subscriptions_payload={"subscriptionItems": []},
+            moved_deliveries=[],
+            previous_deliveries=[],
+            wastage={"bottlesSaved": 5},
+            cutoff_payload={"cutOffDetails": {"cutOffTime": "20:00", "isPassedCutOff": True}},
+            invoices_payload=[
+                {"invoiceId": 1, "date": "2026-12-28", "amount": 5.50, "status": "paid"},
+                {"invoiceId": 2, "date": "2026-12-10", "amount": 12.00, "status": "paid"},
+                {"invoiceId": 3, "date": "2026-11-15", "amount": 9.00, "status": "paid"},
+            ],
+            categories_payload={
+                "categories": [
+                    {
+                        "name": "Milk & Drinks",
+                        "products": [
+                            {
+                                "productItemId": 101,
+                                "title": "Oat Drink",
+                                "price": 1.40,
+                                "imageUrl": "https://cdn.example.com/oat.jpg",
+                                "size": "1pt",
+                            }
+                        ],
+                    }
+                ]
+            },
+            today=today,
+            now=now,
+            horizon_weeks=2,
+        )
+        self.assertTrue(snap["is_passed_cutoff"])
+        self.assertTrue(snap["next_delivery_editable"])
+        self.assertEqual(snap["last_invoice_date"], "2026-12-28")
+        self.assertEqual(snap["last_invoice_amount"], 5.5)
+        self.assertEqual(snap["spend_last_7_days"], 5.5)
+        self.assertEqual(snap["spend_last_30_days"], 17.5)
+        self.assertEqual(snap["spend_this_month"], 17.5)
+        self.assertEqual(snap["catalog_categories"], ["Milk & Drinks"])
+        self.assertEqual(snap["product_catalog"][0]["imageUrl"], "https://cdn.example.com/oat.jpg")
+        self.assertEqual(snap["next_items"][0]["imageUrl"], "https://cdn.example.com/oat.jpg")
+
 
 if __name__ == "__main__":
     unittest.main()

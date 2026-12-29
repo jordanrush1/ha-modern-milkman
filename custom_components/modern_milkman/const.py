@@ -5,7 +5,7 @@ from __future__ import annotations
 from homeassistant.const import Platform
 
 DOMAIN = "modern_milkman"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 PLATFORMS: list[Platform] = [
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
@@ -53,6 +53,8 @@ SERVICE_SKIP_DELIVERY = "skip_delivery"
 SERVICE_PAUSE_HOLIDAY = "pause_holiday"
 SERVICE_RESUME_DAY = "resume_day"
 SERVICE_RESUME_ITEMS = "resume_items"
+SERVICE_ADD_ITEM = "add_item"
+SERVICE_UPDATE_QUANTITY = "update_quantity"
 
 # Verified production weekday bitmask encoding (matches 1 << date.weekday())
 DAY_BITMASK: dict[str, int] = {

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 import importlib
 import json
@@ -102,6 +101,8 @@ def _install_stubs() -> None:
     uc.DataUpdateCoordinator = _DataUpdateCoordinator
     uc.UpdateFailed = type("UpdateFailed", (Exception,), {})
 
+    from dataclasses import dataclass
+
     sensor = _make("homeassistant.components.sensor")
     sensor.SensorEntity = object
 
@@ -116,7 +117,10 @@ def _install_stubs() -> None:
 
     sensor.SensorEntityDescription = _SensorEntityDescription
     sensor.SensorDeviceClass = types.SimpleNamespace(DATE="date", MONETARY="monetary")
-    sensor.SensorStateClass = types.SimpleNamespace(TOTAL_INCREASING="total_increasing")
+    sensor.SensorStateClass = types.SimpleNamespace(
+        TOTAL_INCREASING="total_increasing",
+        TOTAL="total",
+    )
 
     bs = _make("homeassistant.components.binary_sensor")
     bs.BinarySensorEntity = object

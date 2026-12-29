@@ -157,8 +157,117 @@ async def mm_account_balance() -> dict[str, Any]:
     return {
         "account_balance_gbp": snap.get("account_balance"),
         "recent_invoice_count": snap.get("recent_invoice_count"),
+        "last_invoice_date": snap.get("last_invoice_date"),
+        "last_invoice_amount_gbp": snap.get("last_invoice_amount"),
+        "spend_last_7_days_gbp": snap.get("spend_last_7_days"),
+        "spend_last_30_days_gbp": snap.get("spend_last_30_days"),
+        "spend_this_month_gbp": snap.get("spend_this_month"),
         "next_parcel_date": snap.get("next_parcel_date"),
     }
+
+
+@mcp.tool()
+async def mm_invoices(limit: int = 12) -> dict[str, Any]:
+    """Return recent invoices and rolling 7-day, 30-day, and monthly spend totals."""
+    bounded = max(1, min(int(limit), 24))
+    snap = await client.fetch_snapshot(calendar_weeks=1, history_days=0)
+    return {
+        "last_invoice_date": snap.get("last_invoice_date"),
+        "last_invoice_amount_gbp": snap.get("last_invoice_amount"),
+        "last_invoice_status": snap.get("last_invoice_status"),
+        "spend_last_7_days_gbp": snap.get("spend_last_7_days"),
+        "spend_last_30_days_gbp": snap.get("spend_last_30_days"),
+        "spend_this_month_gbp": snap.get("spend_this_month"),
+        "invoices": (snap.get("invoices") or [])[:bounded],
+    }
+
+
+@mcp.tool()
+async def mm_search_products(
+    query: str = "",
+    category: str = "",
+    limit: int = 20,
+) -> dict[str, Any]:
+    """Search the hub product catalog by keyword or category name."""
+    bounded = max(1, min(int(limit), 50))
+    snap = await client.fetch_snapshot(calendar_weeks=1, history_days=0)
+    q = query.strip().lower()
+    cat_filter = category.strip().lower()
+    matches: list[dict[str, Any]] = []
+    for prod in snap.get("product_catalog") or []:
+        if not isinstance(prod, dict):
+            continue
+        if cat_filter and cat_filter not in str(prod.get("category") or "").lower():
+            continue
+        if q and q not in str(prod.get("title") or "").lower() and q not in str(prod.get("category") or "").lower():
+            continue
+        matches.append(prod)
+        if len(matches) >= bounded:
+            break
+    return {
+        "categories": snap.get("catalog_categories") or [],
+        "match_count": len(matches),
+        "products": matches,
+    }
+
+
+@mcp.tool()
+async def mm_add_item(
+    product_item_id: int,
+    delivery_date: str | None = None,
+    quantity: int = 1,
+    one_time: bool = True,
+    frequency_weeks: int = 1,
+    confirm: bool = False,
+) -> dict[str, Any]:
+    """Add a one-time or recurring product to a delivery date. Dry-run preview unless confirm=True."""
+    snap = await client.fetch_snapshot(calendar_weeks=2, history_days=0)
+    target = delivery_date or snap.get("next_delivery_date")
+    parsed = parse_iso_date(target)
+    if parsed is None:
+        raise ValueError("No valid delivery_date provided or next delivery found")
+    preview = {
+        "endpoint": "subscriptions",
+        "productItemId": int(product_item_id),
+        "deliveryDate": parsed.isoformat(),
+        "quantity": max(1, int(quantity)),
+        "isOneTime": bool(one_time),
+        "frequencyWeeks": max(1, int(frequency_weeks)),
+    }
+    if not confirm:
+        return {"dry_run": True, "preview": preview, "note": "Pass confirm=True to execute."}
+    result = await client.add_item(
+        int(product_item_id),
+        parsed.isoformat(),
+        quantity=int(quantity),
+        one_time=bool(one_time),
+        frequency_weeks=int(frequency_weeks),
+    )
+    return {"dry_run": False, "result": result}
+
+
+@mcp.tool()
+async def mm_update_quantity(
+    subscription_item_id: int,
+    quantity: int,
+    day: int | str | None = None,
+    confirm: bool = False,
+) -> dict[str, Any]:
+    """Update quantity on an existing repeat subscription item. Dry-run unless confirm=True."""
+    preview = {
+        "endpoint": f"subscriptions/{int(subscription_item_id)}",
+        "subscriptionItemId": int(subscription_item_id),
+        "quantity": max(0, int(quantity)),
+        "day": day,
+    }
+    if not confirm:
+        return {"dry_run": True, "preview": preview, "note": "Pass confirm=True to execute."}
+    result = await client.update_subscription_quantity(
+        int(subscription_item_id),
+        int(quantity),
+        day=day,
+    )
+    return {"dry_run": False, "result": result}
 
 
 @mcp.tool()
