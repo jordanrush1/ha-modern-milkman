@@ -38,6 +38,8 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_pause)
     websocket_api.async_register_command(hass, ws_resume_day)
     websocket_api.async_register_command(hass, ws_resume_items)
+    websocket_api.async_register_command(hass, ws_add_item)
+    websocket_api.async_register_command(hass, ws_update_quantity)
     hass.data[f"{DOMAIN}_ws_registered"] = True
 
 
@@ -225,6 +227,82 @@ async def ws_resume_items(
         )
     except Exception as err:  # noqa: BLE001
         connection.send_error(msg["id"], "resume_failed", str(err))
+        return
+    connection.send_result(
+        msg["id"],
+        {
+            "entry_id": resolved_id,
+            "result": result,
+            "snapshot": coord.data or {},
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "modern_milkman/add_item",
+        vol.Optional("entry_id"): str,
+        vol.Required("product_item_id"): int,
+        vol.Optional("delivery_date"): str,
+        vol.Optional("quantity", default=1): int,
+        vol.Optional("one_time", default=True): bool,
+        vol.Optional("frequency_weeks", default=1): int,
+    }
+)
+@websocket_api.async_response
+async def ws_add_item(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Add a one-time or recurring product to a delivery date."""
+    try:
+        resolved_id, coord = _get_coordinator(hass, msg.get("entry_id"))
+        result = await coord.async_add_item(
+            product_item_id=msg["product_item_id"],
+            delivery_date=msg.get("delivery_date"),
+            quantity=int(msg.get("quantity", 1)),
+            one_time=bool(msg.get("one_time", True)),
+            frequency_weeks=int(msg.get("frequency_weeks", 1)),
+        )
+    except Exception as err:  # noqa: BLE001
+        connection.send_error(msg["id"], "add_item_failed", str(err))
+        return
+    connection.send_result(
+        msg["id"],
+        {
+            "entry_id": resolved_id,
+            "result": result,
+            "snapshot": coord.data or {},
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "modern_milkman/update_quantity",
+        vol.Optional("entry_id"): str,
+        vol.Required("subscription_item_id"): int,
+        vol.Required("quantity"): int,
+        vol.Optional("day"): vol.Any(int, str),
+    }
+)
+@websocket_api.async_response
+async def ws_update_quantity(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Update quantity on an existing subscription item."""
+    try:
+        resolved_id, coord = _get_coordinator(hass, msg.get("entry_id"))
+        result = await coord.async_update_quantity(
+            subscription_item_id=msg["subscription_item_id"],
+            quantity=int(msg["quantity"]),
+            day=msg.get("day"),
+        )
+    except Exception as err:  # noqa: BLE001
+        connection.send_error(msg["id"], "update_quantity_failed", str(err))
         return
     connection.send_result(
         msg["id"],

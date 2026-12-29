@@ -291,3 +291,45 @@ class ModernMilkmanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         result = await self.client.async_resume_items(parsed.isoformat(), ids)
         await self.async_request_refresh()
         return result
+
+    async def async_add_item(
+        self,
+        *,
+        product_item_id: int,
+        delivery_date: str | None = None,
+        quantity: int = 1,
+        one_time: bool = True,
+        frequency_weeks: int = 1,
+    ) -> dict[str, Any]:
+        """Add a one-time or recurring product to a delivery date and refresh."""
+        target = delivery_date or (self.data or {}).get("next_delivery_date")
+        if not target:
+            raise HomeAssistantError("No delivery_date provided or next delivery available")
+        parsed = parse_iso_date(target)
+        if parsed is None:
+            raise HomeAssistantError(f"Invalid delivery_date: {target}")
+        result = await self.client.async_add_item(
+            int(product_item_id),
+            parsed.isoformat(),
+            quantity=int(quantity),
+            one_time=bool(one_time),
+            frequency_weeks=int(frequency_weeks),
+        )
+        await self.async_request_refresh()
+        return result
+
+    async def async_update_quantity(
+        self,
+        *,
+        subscription_item_id: int,
+        quantity: int,
+        day: int | str | None = None,
+    ) -> dict[str, Any]:
+        """Update a subscription item's quantity and refresh."""
+        result = await self.client.async_update_subscription_quantity(
+            int(subscription_item_id),
+            int(quantity),
+            day=day,
+        )
+        await self.async_request_refresh()
+        return result

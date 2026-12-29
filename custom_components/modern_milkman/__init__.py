@@ -29,11 +29,13 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     PLATFORMS,
+    SERVICE_ADD_ITEM,
     SERVICE_PAUSE_HOLIDAY,
     SERVICE_REFRESH_DATA,
     SERVICE_RESUME_DAY,
     SERVICE_RESUME_ITEMS,
     SERVICE_SKIP_DELIVERY,
+    SERVICE_UPDATE_QUANTITY,
     VERSION,
 )
 from .coordinator import ModernMilkmanCoordinator
@@ -126,6 +128,24 @@ def _register_services(hass: HomeAssistant) -> None:
             subscription_item_ids=_parse_item_ids(call.data.get("subscription_item_ids")),
         )
 
+    async def _handle_add_item(call: ServiceCall) -> None:
+        coord = _resolve_coordinators(hass, call.data.get("entry_id"))[0]
+        await coord.async_add_item(
+            product_item_id=int(call.data["product_item_id"]),
+            delivery_date=call.data.get("delivery_date"),
+            quantity=int(call.data.get("quantity", 1)),
+            one_time=bool(call.data.get("one_time", True)),
+            frequency_weeks=int(call.data.get("frequency_weeks", 1)),
+        )
+
+    async def _handle_update_quantity(call: ServiceCall) -> None:
+        coord = _resolve_coordinators(hass, call.data.get("entry_id"))[0]
+        await coord.async_update_quantity(
+            subscription_item_id=int(call.data["subscription_item_id"]),
+            quantity=int(call.data["quantity"]),
+            day=call.data.get("day"),
+        )
+
     hass.services.async_register(
         DOMAIN,
         SERVICE_REFRESH_DATA,
@@ -179,6 +199,34 @@ def _register_services(hass: HomeAssistant) -> None:
                 vol.Optional("entry_id"): str,
                 vol.Optional("resume_date"): str,
                 vol.Optional("subscription_item_ids"): vol.Any(list, str, int),
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_ADD_ITEM,
+        _handle_add_item,
+        schema=vol.Schema(
+            {
+                vol.Optional("entry_id"): str,
+                vol.Required("product_item_id"): vol.Coerce(int),
+                vol.Optional("delivery_date"): str,
+                vol.Optional("quantity", default=1): vol.All(vol.Coerce(int), vol.Range(min=1)),
+                vol.Optional("one_time", default=True): bool,
+                vol.Optional("frequency_weeks", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=8)),
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_UPDATE_QUANTITY,
+        _handle_update_quantity,
+        schema=vol.Schema(
+            {
+                vol.Optional("entry_id"): str,
+                vol.Required("subscription_item_id"): vol.Coerce(int),
+                vol.Required("quantity"): vol.All(vol.Coerce(int), vol.Range(min=0, max=50)),
+                vol.Optional("day"): vol.Any(int, str),
             }
         ),
     )

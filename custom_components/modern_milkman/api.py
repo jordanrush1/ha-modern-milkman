@@ -18,7 +18,7 @@ from .const import (
     PAUSE_REASON_HOLIDAY,
     PAUSE_REASON_SKIP,
 )
-from .schedule import build_snapshot_projections
+from .schedule import build_snapshot_projections, day_to_bitmask, parse_iso_date
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -487,6 +487,69 @@ class ModernMilkmanClient:
         return {
             "status": status,
             "endpoint": "subscriptions/resume/day",
+            "payload": payload,
+            "response": data,
+        }
+
+    async def async_add_item(
+        self,
+        product_item_id: int,
+        delivery_date: str,
+        *,
+        quantity: int = 1,
+        one_time: bool = True,
+        frequency_weeks: int = 1,
+    ) -> dict[str, Any]:
+        """Add a one-time or recurring product to a delivery date."""
+        parsed = parse_iso_date(delivery_date)
+        if parsed is None:
+            raise ModernMilkmanError(f"Invalid delivery_date: {delivery_date}")
+        qty = max(1, int(quantity))
+        day_mask = 1 << parsed.weekday()
+        payload: dict[str, Any] = {
+            "productItemId": int(product_item_id),
+            "quantity": qty,
+            "isOneTime": bool(one_time),
+            "subscriptionItemSchedules": [
+                {
+                    "day": day_mask,
+                    "quantity": qty,
+                    "frequencyWeeks": max(1, int(frequency_weeks)),
+                    "startDate": parsed.isoformat(),
+                }
+            ],
+        }
+        status, data = await self._async_request("POST", "subscriptions", json_body=payload)
+        return {
+            "status": status,
+            "endpoint": "subscriptions",
+            "payload": payload,
+            "response": data,
+        }
+
+    async def async_update_subscription_quantity(
+        self,
+        subscription_item_id: int,
+        quantity: int,
+        *,
+        day: int | str | None = None,
+    ) -> dict[str, Any]:
+        """Update quantity on an existing subscription item (optionally for a specific weekday)."""
+        qty = max(0, int(quantity))
+        payload: dict[str, Any] = {
+            "subscriptionItemId": int(subscription_item_id),
+            "quantity": qty,
+        }
+        if day is not None:
+            mask = day_to_bitmask(day)
+            if mask is None:
+                raise ModernMilkmanError(f"Invalid weekday: {day}")
+            payload["day"] = mask
+        endpoint = f"subscriptions/{int(subscription_item_id)}"
+        status, data = await self._async_request("PUT", endpoint, json_body=payload)
+        return {
+            "status": status,
+            "endpoint": endpoint,
             "payload": payload,
             "response": data,
         }
