@@ -299,6 +299,186 @@ def parse_cutoff_details(
     return cut_time, passed
 
 
+def _build_image_map(categories_payload: Any = None) -> dict[int, str]:
+    result: dict[int, str] = {}
+    if not isinstance(categories_payload, dict):
+        return result
+    for cat in categories_payload.get("categories") or []:
+        if not isinstance(cat, dict):
+            continue
+        for prod in cat.get("products") or []:
+            if not isinstance(prod, dict):
+                continue
+            img = _extract_image_url(prod)
+            if not img:
+                continue
+            for key in ("productItemId", "productId", "id"):
+                pid = prod.get(key)
+                if pid is None:
+                    continue
+                try:
+                    result.setdefault(int(pid), img)
+                except (TypeError, ValueError):
+                    continue
+    return result
+
+
+def _extract_image_url(prod: dict[str, Any]) -> str | None:
+    """Extract a safe HTTPS image URL from a product dict if present."""
+    for key in ("imageUrl", "imageURL", "image", "thumbnailUrl", "thumbnail", "imgUrl"):
+        val = prod.get(key)
+        if isinstance(val, str) and val.strip().startswith("https://"):
+            return val.strip()
+        if isinstance(val, dict):
+            nested = val.get("url") or val.get("src")
+            if isinstance(nested, str) and nested.strip().startswith("https://"):
+                return nested.strip()
+    images = prod.get("images")
+    if isinstance(images, list) and images:
+        first = images[0]
+        if isinstance(first, str) and first.strip().startswith("https://"):
+            return first.strip()
+        if isinstance(first, dict):
+            nested = first.get("url") or first.get("src")
+            if isinstance(nested, str) and nested.strip().startswith("https://"):
+                return nested.strip()
+    return None
+
+
+def extract_catalog(categories_payload: Any) -> tuple[list[dict[str, Any]], list[str]]:
+    """Return (normalized_products, category_names) from GET /api/category payload."""
+    if not isinstance(categories_payload, dict):
+        return [], []
+    products: list[dict[str, Any]] = []
+    categories: list[str] = []
+    seen_ids: set[int] = set()
+    for cat in categories_payload.get("categories") or []:
+        if not isinstance(cat, dict):
+            continue
+        cat_name = str(cat.get("name") or cat.get("title") or cat.get("categoryName") or "General").strip()
+        if cat_name and cat_name not in categories:
+            categories.append(cat_name)
+        for prod in cat.get("products") or []:
+            if not isinstance(prod, dict):
+                continue
+            raw_pid = prod.get("productItemId")
+            if raw_pid is None:
+                raw_pid = prod.get("productId")
+            if raw_pid is None:
+                raw_pid = prod.get("id")
+            try:
+                pid_int = int(raw_pid) if raw_pid is not None else None
+            except (TypeError, ValueError):
+                pid_int = None
+            if pid_int is None or pid_int in seen_ids:
+                continue
+            name = prod.get("title") or prod.get("name") or prod.get("productName")
+            if not name:
+                continue
+            price = None
+            for key in ("price", "unitPrice", "currentPrice", "retailPrice", "amount"):
+                if key in prod and prod[key] is not None:
+                    price = _safe_float(prod[key])
+                    if price is not None:
+                        break
+            seen_ids.add(pid_int)
+            products.append(
+                {
+                    "productItemId": pid_int,
+                    "productId": prod.get("productId") or pid_int,
+                    "title": str(name).strip(),
+                    "category": cat_name,
+                    "price": round(price, 2) if price is not None else None,
+                    "imageUrl": _extract_image_url(prod),
+                    "unit": str(prod.get("size") or prod.get("unit") or prod.get("volume") or "").strip() or None,
+                    "inStock": bool(prod.get("inStock", True)) if "inStock" in prod else not bool(prod.get("outOfStock", False)),
+                }
+            )
+    products.sort(key=lambda p: (p["category"].lower(), p["title"].lower()))
+    return products, categories
+
+
+def summarize_invoices(invoices_payload: Any, today: date) -> dict[str, Any]:
+    """Normalize invoice rows and compute rolling spend totals."""
+    rows: list[Any] = []
+    if isinstance(invoices_payload, list):
+        rows = invoices_payload
+    elif isinstance(invoices_payload, dict):
+        rows = invoices_payload.get("data") or invoices_payload.get("invoices") or []
+
+    normalized: list[dict[str, Any]] = []
+    for inv in rows:
+        if not isinstance(inv, dict):
+            continue
+        inv_date = parse_iso_date(
+            inv.get("date")
+            or inv.get("invoiceDate")
+            or inv.get("createdAt")
+            or inv.get("periodStart")
+            or inv.get("billingDate")
+        )
+        amount = None
+        for key in ("amount", "total", "totalAmount", "amountDue", "invoiceTotal", "grossTotal", "balance"):
+            if key in inv and inv[key] is not None:
+                amount = _safe_float(inv[key])
+                if amount is not None:
+                    break
+        status = str(inv.get("status") or inv.get("paymentStatus") or "").strip() or None
+        if status is None and isinstance(inv.get("paid"), bool):
+            status = "paid" if inv["paid"] else "unpaid"
+        normalized.append(
+            {
+                "invoiceId": inv.get("invoiceId") or inv.get("id"),
+                "date": inv_date.isoformat() if inv_date else None,
+                "amount": round(amount, 2) if amount is not None else None,
+                "status": status,
+                "description": str(inv.get("description") or inv.get("reference") or "").strip() or None,
+            }
+        )
+
+    normalized.sort(key=lambda r: r["date"] or "", reverse=True)
+    last_inv = normalized[0] if normalized else None
+
+    cutoff_7 = today - timedelta(days=7)
+    cutoff_30 = today - timedelta(days=30)
+    month_start = today.replace(day=1)
+
+    spend_7 = 0.0
+    spend_30 = 0.0
+    spend_month = 0.0
+    has_7 = False
+    has_30 = False
+    has_month = False
+
+    for row in normalized:
+        amt = row.get("amount")
+        d = parse_iso_date(row.get("date"))
+        if not isinstance(amt, (int, float)) or d is None:
+            continue
+        if d > today:
+            continue
+        if d >= cutoff_7:
+            spend_7 += float(amt)
+            has_7 = True
+        if d >= cutoff_30:
+            spend_30 += float(amt)
+            has_30 = True
+        if d >= month_start:
+            spend_month += float(amt)
+            has_month = True
+
+    return {
+        "invoices": normalized[:24],
+        "recent_invoice_count": len(normalized),
+        "last_invoice_date": last_inv.get("date") if last_inv else None,
+        "last_invoice_amount": last_inv.get("amount") if last_inv else None,
+        "last_invoice_status": last_inv.get("status") if last_inv else None,
+        "spend_last_7_days": round(spend_7, 2) if has_7 else None,
+        "spend_last_30_days": round(spend_30, 2) if has_30 else None,
+        "spend_this_month": round(spend_month, 2) if has_month else None,
+    }
+
+
 def extract_account_balance(balance_payload: Any) -> float | None:
     """Extract accountBalance float from invoices/customer-balance-claims response."""
     if not isinstance(balance_payload, dict):
@@ -427,6 +607,8 @@ def build_snapshot_projections(
 
     title_map = _build_title_map(product_titles_payload, categories_payload)
     price_map = _build_price_map(product_prices_payload, categories_payload)
+    image_map = _build_image_map(categories_payload)
+    product_catalog, catalog_categories = extract_catalog(categories_payload)
 
     # Seed title map from next_delivery items as well (authoritative names)
     next_items_raw = (next_delivery or {}).get("items") or []
@@ -528,6 +710,7 @@ def build_snapshot_projections(
             "productName": name,
             "orderType": "OneTime" if sub.get("isOneTime") else "Repeat",
             "unitPrice": unit_price,
+            "imageUrl": image_map.get(pid_int) if pid_int is not None else None,
             "paused": bool(sub.get("paused", False)),
             "hasUpcomingPause": has_active_or_future_pause,
             "pauseDetails": pause_details_norm,
@@ -576,6 +759,11 @@ def build_snapshot_projections(
                 "orderType": (
                     raw.get("orderType")
                     or ("OneTime" if raw.get("isOneTime") else (sub_meta.get("orderType") if sub_meta else "Repeat"))
+                ),
+                "imageUrl": (
+                    _extract_image_url(raw)
+                    or (image_map.get(pid_int) if pid_int is not None else None)
+                    or (sub_meta.get("imageUrl") if sub_meta else None)
                 ),
                 "paused": False,
                 "donated": False,
@@ -703,6 +891,10 @@ def build_snapshot_projections(
                         "unitPrice": round(unit_price, 2) if unit_price is not None else None,
                         "lineTotal": line_total,
                         "orderType": "OneTime" if sub.get("isOneTime") else "Repeat",
+                        "imageUrl": (
+                            (image_map.get(pid_int) if pid_int is not None else None)
+                            or (sub_meta.get("imageUrl") if sub_meta else None)
+                        ),
                         "paused": paused,
                         "donated": donated,
                     }
@@ -811,7 +1003,13 @@ def build_snapshot_projections(
         for sub in raw_sub_items
         if isinstance(sub, dict) and not _is_item_cancelled(sub)
     )
-    invoices_list = invoices_payload if isinstance(invoices_payload, list) else []
+    invoice_summary = summarize_invoices(invoices_payload, current_date)
+    if next_date_obj is None or days_until is None or days_until <= 0:
+        next_delivery_editable = False
+    elif days_until == 1:
+        next_delivery_editable = not is_passed_cutoff
+    else:
+        next_delivery_editable = True
 
     return {
         "account": {
@@ -826,6 +1024,7 @@ def build_snapshot_projections(
         "days_until_delivery": days_until,
         "delivery_today": days_until == 0,
         "delivery_tomorrow": days_until == 1,
+        "next_delivery_editable": next_delivery_editable,
         "next_delivery_raw": next_delivery or {},
         "next_items": next_items,
         "next_item_count": next_item_count,
@@ -845,6 +1044,15 @@ def build_snapshot_projections(
         "last_delivery_date": last_delivery_date,
         "previous_deliveries": past_deliveries_norm,
         "next_parcel_date": next_parcel_date,
-        "recent_invoice_count": len(invoices_list),
+        "recent_invoice_count": invoice_summary["recent_invoice_count"],
+        "invoices": invoice_summary["invoices"],
+        "last_invoice_date": invoice_summary["last_invoice_date"],
+        "last_invoice_amount": invoice_summary["last_invoice_amount"],
+        "last_invoice_status": invoice_summary["last_invoice_status"],
+        "spend_last_7_days": invoice_summary["spend_last_7_days"],
+        "spend_last_30_days": invoice_summary["spend_last_30_days"],
+        "spend_this_month": invoice_summary["spend_this_month"],
+        "product_catalog": product_catalog,
+        "catalog_categories": catalog_categories,
         "calendar_events": calendar_events,
     }
