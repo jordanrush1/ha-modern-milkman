@@ -1,0 +1,103 @@
+refresh_data:
+  name: Refresh data
+  description: Manually refresh data from The Modern Milkman API.
+  fields:
+    entry_id:
+      name: Config Entry ID
+      description: Optional config entry ID when multiple accounts are configured.
+      selector:
+        text:
+
+skip_delivery:
+  name: Skip delivery
+  description: Skip (or donate) specific subscription items or an entire delivery date.
+  fields:
+    entry_id:
+      name: Config Entry ID
+      description: Optional config entry ID when multiple accounts are configured.
+      selector:
+        text:
+    skip_date:
+      name: Skip date
+      description: Delivery date in YYYY-MM-DD format (defaults to next delivery date).
+      selector:
+        date:
+    subscription_item_ids:
+      name: Subscription item IDs
+      description: Optional list or comma-separated IDs (defaults to all items on next delivery).
+      selector:
+        text:
+    donate:
+      name: Donate instead of skip
+      description: When enabled, donates the skipped items via Modern Milkman.
+      default: false
+      selector:
+        boolean:
+
+pause_holiday:
+  name: Pause for holiday
+  description: Pause (or donate) active subscriptions across an inclusive date range.
+  fields:
+    entry_id:
+      name: Config Entry ID
+      description: Optional config entry ID when multiple accounts are configured.
+      selector:
+        text:
+    from_date:
+      name: From date
+      description: First paused date (YYYY-MM-DD).
+      required: true
+      selector:
+        date:
+    to_date:
+      name: To date
+      description: Last paused date (YYYY-MM-DD).
+      required: true
+      selector:
+        date:
+    subscription_item_ids:
+      name: Subscription item IDs
+      description: Optional list or comma-separated IDs (defaults to all active subscriptions).
+      selector:
+        text:
+    donate:
+      name: Donate instead of pause
+      description: When enabled, donates items during the paused date range.
+      default: false
+      selector:
+        boolean:
+
+resume_day:
+  name: Resume delivery day
+  description: Resume all paused items on a specific delivery date.
+  fields:
+    entry_id:
+      name: Config Entry ID
+      description: Optional config entry ID when multiple accounts are configured.
+      selector:
+        text:
+    resume_date:
+      name: Resume date
+      description: Delivery date in YYYY-MM-DD format (defaults to next delivery date).
+      selector:
+        date:
+
+resume_items:
+  name: Resume subscription items
+  description: Resume specific paused subscription items starting from a date.
+  fields:
+    entry_id:
+      name: Config Entry ID
+      description: Optional config entry ID when multiple accounts are configured.
+      selector:
+        text:
+    resume_date:
+      name: Resume date
+      description: Start date in YYYY-MM-DD format (defaults to today).
+      selector:
+        date:
+    subscription_item_ids:
+      name: Subscription item IDs
+      description: Optional list or comma-separated IDs (defaults to all active subscriptions).
+      selector:
+        text:

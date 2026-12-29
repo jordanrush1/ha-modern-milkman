@@ -1,0 +1,127 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to The Modern Milkman",
+        "description": "Sign in with your Modern Milkman email/phone and password.",
+        "data": {
+          "username": "Email or Phone Number",
+          "password": "Password",
+          "scan_interval": "Poll Interval (seconds)",
+          "external_calendar": "Sync to Writable Calendar (optional)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate Modern Milkman",
+        "description": "Enter the updated password for {username}.",
+        "data": {
+          "password": "Password"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Modern Milkman",
+        "description": "Update your account credentials or API base URL.",
+        "data": {
+          "username": "Email or Phone Number",
+          "password": "Password",
+          "base_url": "API Base URL"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Unable to reach The Modern Milkman API.",
+      "invalid_auth": "Invalid email/phone number or password.",
+      "rate_limited": "Rate limited by The Modern Milkman API. Try again shortly.",
+      "unknown": "Unexpected error while connecting."
+    },
+    "abort": {
+      "already_configured": "This Modern Milkman account is already configured.",
+      "reauth_successful": "Re-authentication was successful.",
+      "reconfigure_successful": "Reconfiguration was successful."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Modern Milkman Options",
+        "data": {
+          "scan_interval": "Poll Interval (seconds)",
+          "calendar_weeks": "Calendar Projection Horizon (weeks)",
+          "history_days": "Past Delivery History Window (days)",
+          "external_calendar": "Sync to Writable Calendar (optional)",
+          "cutoff_fallback_time": "Fallback Cutoff Time (HH:MM)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "next_delivery": {
+        "name": "Next Delivery"
+      },
+      "days_until_delivery": {
+        "name": "Days Until Delivery"
+      },
+      "next_basket_cost": {
+        "name": "Next Basket Cost"
+      },
+      "next_delivery_items": {
+        "name": "Next Delivery Items"
+      },
+      "bottles_saved": {
+        "name": "Bottles Saved"
+      },
+      "account_balance": {
+        "name": "Account Balance"
+      },
+      "active_subscriptions": {
+        "name": "Active Subscriptions"
+      },
+      "paused_items": {
+        "name": "Paused Items"
+      },
+      "hub_cutoff_time": {
+        "name": "Hub Cutoff Time"
+      },
+      "last_delivery": {
+        "name": "Last Delivery"
+      },
+      "next_parcel_collection": {
+        "name": "Next Parcel Collection"
+      }
+    },
+    "binary_sensor": {
+      "delivery_today": {
+        "name": "Delivery Today"
+      },
+      "delivery_tomorrow": {
+        "name": "Delivery Tomorrow"
+      },
+      "cutoff_passed": {
+        "name": "Order Cutoff Passed"
+      },
+      "on_holiday": {
+        "name": "On Holiday"
+      },
+      "moved_delivery_upcoming": {
+        "name": "Moved Delivery Upcoming"
+      }
+    },
+    "calendar": {
+      "deliveries": {
+        "name": "Deliveries"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Refresh Data"
+      },
+      "skip_next_delivery": {
+        "name": "Skip Next Delivery"
+      },
+      "resume_next_delivery": {
+        "name": "Resume Next Delivery"
+      }
+    }
+  }
+}
