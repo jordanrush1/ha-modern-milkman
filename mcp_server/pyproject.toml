@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "modern-milkman-mcp"
+version = "1.0.0"
+description = "Self-hosted, zero-telemetry Streamable HTTP MCP server for The Modern Milkman"
+requires-python = ">=3.12"
+dependencies = [
+    "mcp>=1.6.0,<2",
+    "httpx>=0.27.0",
+    "starlette>=0.40.0",
+    "uvicorn>=0.30.0",
+]
+
+[project.scripts]
+modern-milkman-mcp = "modern_milkman_mcp.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
