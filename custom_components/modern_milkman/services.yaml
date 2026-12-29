@@ -101,3 +101,82 @@ resume_items:
       description: Optional list or comma-separated IDs (defaults to all active subscriptions).
       selector:
         text:
+
+add_item:
+  name: Add product to delivery
+  description: Add a one-time or recurring product from the hub catalog to a delivery date.
+  fields:
+    entry_id:
+      name: Config Entry ID
+      description: Optional config entry ID when multiple accounts are configured.
+      selector:
+        text:
+    product_item_id:
+      name: Product item ID
+      description: Product item ID from the Modern Milkman catalog.
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+    delivery_date:
+      name: Delivery date
+      description: Target delivery date in YYYY-MM-DD format (defaults to next delivery date).
+      selector:
+        date:
+    quantity:
+      name: Quantity
+      description: Number of units to add.
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 20
+          mode: box
+    one_time:
+      name: One-time add-on
+      description: When enabled, adds the product as a one-time delivery rather than a repeat subscription.
+      default: true
+      selector:
+        boolean:
+    frequency_weeks:
+      name: Repeat frequency (weeks)
+      description: Repeat interval in weeks when one_time is disabled.
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 8
+          mode: box
+
+update_quantity:
+  name: Update subscription quantity
+  description: Update the quantity on an existing repeat subscription item.
+  fields:
+    entry_id:
+      name: Config Entry ID
+      description: Optional config entry ID when multiple accounts are configured.
+      selector:
+        text:
+    subscription_item_id:
+      name: Subscription item ID
+      description: Existing subscription item ID to update.
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+    quantity:
+      name: Quantity
+      description: New unit quantity (0 to pause/zero out).
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 50
+          mode: box
+    day:
+      name: Weekday (optional)
+      description: Optional weekday name or bitmask (1=Mon, 2=Tue, 4=Wed, 8=Thu, 16=Fri, 32=Sat, 64=Sun).
+      selector:
+        text:

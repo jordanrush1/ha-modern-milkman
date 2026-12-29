@@ -51,6 +51,18 @@ BINARY_SENSORS: tuple[ModernMilkmanBinarySensorDescription, ...] = (
         attrs_fn=lambda data: {"cutoff_time": data.get("cutoff_time")},
     ),
     ModernMilkmanBinarySensorDescription(
+        key="next_delivery_editable",
+        translation_key="next_delivery_editable",
+        icon="mdi:pencil-clock",
+        is_on_fn=lambda data: bool(data.get("next_delivery_editable")),
+        attrs_fn=lambda data: {
+            "next_delivery_date": data.get("next_delivery_date"),
+            "days_until_delivery": data.get("days_until_delivery"),
+            "cutoff_time": data.get("cutoff_time"),
+            "is_passed_cutoff": data.get("is_passed_cutoff"),
+        },
+    ),
+    ModernMilkmanBinarySensorDescription(
         key="on_holiday",
         translation_key="on_holiday",
         icon="mdi:beach",

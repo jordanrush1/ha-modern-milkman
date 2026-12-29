@@ -1,0 +1,65 @@
+blueprint:
+  name: Modern Milkman — Holiday Mode Auto-Pause
+  description: >-
+    Automatically pauses your Modern Milkman subscriptions when a Home Assistant
+    holiday toggle turns on, and resumes them when it turns off.
+  domain: automation
+  input:
+    holiday_toggle:
+      name: Holiday Toggle
+      description: input_boolean or binary_sensor representing Holiday Mode.
+      selector:
+        entity:
+          domain:
+            - input_boolean
+            - binary_sensor
+    pause_days:
+      name: Pause Duration (days)
+      description: How many days ahead to pause when Holiday Mode turns on.
+      default: 14
+      selector:
+        number:
+          min: 1
+          max: 90
+          mode: box
+    donate_while_away:
+      name: Donate While Away
+      description: Donate items to charity instead of simply pausing.
+      default: false
+      selector:
+        boolean: {}
+
+mode: single
+
+trigger:
+  - platform: state
+    entity_id: !input holiday_toggle
+    to: "on"
+    id: pause
+  - platform: state
+    entity_id: !input holiday_toggle
+    to: "off"
+    id: resume
+
+variables:
+  days_to_pause: !input pause_days
+  donate_flag: !input donate_while_away
+
+action:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: pause
+        sequence:
+          - service: modern_milkman.pause_holiday
+            data:
+              from_date: "{{ (now() + timedelta(days=1)).strftime('%Y-%m-%d') }}"
+              to_date: "{{ (now() + timedelta(days=days_to_pause | int)).strftime('%Y-%m-%d') }}"
+              donate: "{{ donate_flag }}"
+      - conditions:
+          - condition: trigger
+            id: resume
+        sequence:
+          - service: modern_milkman.resume_items
+            data:
+              resume_date: "{{ now().strftime('%Y-%m-%d') }}"

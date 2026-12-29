@@ -1,0 +1,68 @@
+blueprint:
+  name: Modern Milkman — Moved Delivery & Parcel Return Alert
+  description: >-
+    Notifies you when a bank holiday moves an upcoming milkround or the evening
+    before a scheduled parcel return collection.
+  domain: automation
+  input:
+    moved_delivery_sensor:
+      name: Moved Delivery Upcoming Binary Sensor
+      selector:
+        entity:
+          domain: binary_sensor
+    parcel_date_sensor:
+      name: Next Parcel Collection Sensor
+      selector:
+        entity:
+          domain: sensor
+    check_time:
+      name: Daily Parcel Check Time
+      default: "19:30:00"
+      selector:
+        time: {}
+    notify_service:
+      name: Notification Service
+      description: Full notify service name, e.g. notify.mobile_app_phone.
+      selector:
+        text: {}
+
+mode: single
+
+trigger:
+  - platform: state
+    entity_id: !input moved_delivery_sensor
+    to: "on"
+  - platform: time
+    at: !input check_time
+
+variables:
+  moved_entity: !input moved_delivery_sensor
+  parcel_entity: !input parcel_date_sensor
+
+action:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.platform == 'state' }}"
+        sequence:
+          - service: !input notify_service
+            data:
+              title: "Modern Milkman — Delivery day moved"
+              message: >-
+                {% set moved = state_attr(moved_entity, 'moved') or [] %}
+                {% if moved | length > 0 %}
+                  Your {{ moved[0].usualDate }} milkround has moved to {{ moved[0].deliveryDate }}.
+                {% else %}
+                  An upcoming milkround date has changed.
+                {% endif %}
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ trigger.platform == 'time' and
+                 states(parcel_entity) == (now() + timedelta(days=1)).strftime('%Y-%m-%d') }}
+        sequence:
+          - service: !input notify_service
+            data:
+              title: "Modern Milkman — Parcel collection tomorrow"
+              message: >-
+                Leave your return parcel out for collection tomorrow ({{ states(parcel_entity) }}).

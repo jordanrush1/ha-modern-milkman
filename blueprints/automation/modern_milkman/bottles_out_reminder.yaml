@@ -1,0 +1,51 @@
+blueprint:
+  name: Modern Milkman — Put Bottles Out Reminder
+  description: >-
+    Reminds you the evening before a scheduled delivery to leave empty glass
+    bottles out on the doorstep.
+  domain: automation
+  input:
+    reminder_time:
+      name: Reminder Time
+      default: "20:30:00"
+      selector:
+        time: {}
+    delivery_tomorrow_sensor:
+      name: Delivery Tomorrow Binary Sensor
+      selector:
+        entity:
+          domain: binary_sensor
+    next_delivery_sensor:
+      name: Next Delivery Date Sensor
+      selector:
+        entity:
+          domain: sensor
+    notify_service:
+      name: Notification Service
+      description: Full notify service name, e.g. notify.mobile_app_phone.
+      selector:
+        text: {}
+
+mode: single
+
+trigger:
+  - platform: time
+    at: !input reminder_time
+
+condition:
+  - condition: state
+    entity_id: !input delivery_tomorrow_sensor
+    state: "on"
+
+action:
+  - service: !input notify_service
+    data:
+      title: "Put milk bottles out"
+      message: >-
+        Your Modern Milkman delivery arrives tomorrow morning
+        ({{ state_attr(next_delivery_entity, 'item_count') | default(0) }} item(s)).
+      data:
+        tag: modern_milkman_bottles
+
+variables:
+  next_delivery_entity: !input next_delivery_sensor

@@ -136,6 +136,44 @@ SENSORS: tuple[ModernMilkmanSensorDescription, ...] = (
         icon="mdi:package-up",
         value_fn=_date_value("next_parcel_date"),
     ),
+    ModernMilkmanSensorDescription(
+        key="last_invoice_amount",
+        translation_key="last_invoice_amount",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement="GBP",
+        icon="mdi:receipt-text",
+        value_fn=lambda data: data.get("last_invoice_amount"),
+        attrs_fn=lambda data: {
+            "date": data.get("last_invoice_date"),
+            "status": data.get("last_invoice_status"),
+            "recent_invoice_count": data.get("recent_invoice_count", 0),
+        },
+    ),
+    ModernMilkmanSensorDescription(
+        key="spend_last_30_days",
+        translation_key="spend_last_30_days",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement="GBP",
+        state_class=SensorStateClass.TOTAL,
+        icon="mdi:cash-multiple",
+        value_fn=lambda data: data.get("spend_last_30_days"),
+        attrs_fn=lambda data: {
+            "spend_last_7_days": data.get("spend_last_7_days"),
+            "spend_this_month": data.get("spend_this_month"),
+        },
+    ),
+    ModernMilkmanSensorDescription(
+        key="spend_this_month",
+        translation_key="spend_this_month",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement="GBP",
+        state_class=SensorStateClass.TOTAL,
+        icon="mdi:calendar-currency-gbp",
+        value_fn=lambda data: data.get("spend_this_month"),
+        attrs_fn=lambda data: {
+            "invoices": (data.get("invoices") or [])[:10],
+        },
+    ),
 )
 
 

@@ -88,6 +88,15 @@
       },
       "next_parcel_collection": {
         "name": "Next Parcel Collection"
+      },
+      "last_invoice_amount": {
+        "name": "Last Invoice Amount"
+      },
+      "spend_last_30_days": {
+        "name": "Spend Last 30 Days"
+      },
+      "spend_this_month": {
+        "name": "Spend This Month"
       }
     },
     "binary_sensor": {
@@ -99,6 +108,9 @@
       },
       "cutoff_passed": {
         "name": "Order Cutoff Passed"
+      },
+      "next_delivery_editable": {
+        "name": "Next Delivery Editable"
       },
       "on_holiday": {
         "name": "On Holiday"

@@ -1,0 +1,96 @@
+blueprint:
+  name: Modern Milkman — Cutoff Reminder with Actions
+  description: >-
+    Sends an actionable notification before the evening order cutoff when a
+    delivery is scheduled tomorrow, with buttons to skip, donate, or keep it.
+  domain: automation
+  input:
+    reminder_time:
+      name: Reminder Time
+      description: Time before the cutoff (e.g. 19:00 for a 20:00 cutoff).
+      default: "19:00:00"
+      selector:
+        time: {}
+    delivery_tomorrow_sensor:
+      name: Delivery Tomorrow Binary Sensor
+      selector:
+        entity:
+          domain: binary_sensor
+    next_delivery_editable_sensor:
+      name: Next Delivery Editable Binary Sensor
+      selector:
+        entity:
+          domain: binary_sensor
+    next_delivery_sensor:
+      name: Next Delivery Date Sensor
+      selector:
+        entity:
+          domain: sensor
+    notify_service:
+      name: Notification Service
+      description: Full notify service name, e.g. notify.mobile_app_phone.
+      selector:
+        text: {}
+
+mode: restart
+
+trigger:
+  - platform: time
+    at: !input reminder_time
+  - platform: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: MM_SKIP_TOMORROW
+  - platform: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: MM_DONATE_TOMORROW
+
+variables:
+  notify_target: !input notify_service
+  next_date_entity: !input next_delivery_sensor
+
+action:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.platform == 'time' }}"
+          - condition: state
+            entity_id: !input delivery_tomorrow_sensor
+            state: "on"
+          - condition: state
+            entity_id: !input next_delivery_editable_sensor
+            state: "on"
+        sequence:
+          - service: "{{ notify_target }}"
+            data:
+              title: "Modern Milkman — Cutoff soon"
+              message: >-
+                Your milkround arrives tomorrow ({{ states(next_date_entity) }})
+                with {{ state_attr(next_date_entity, 'item_count') | default(0) }} item(s).
+                Cutoff is {{ state_attr(next_date_entity, 'cutoff_time') | default('20:00') }}.
+              data:
+                tag: modern_milkman_cutoff
+                actions:
+                  - action: MM_SKIP_TOMORROW
+                    title: Skip Round
+                  - action: MM_DONATE_TOMORROW
+                    title: Donate Round
+                  - action: MM_KEEP_TOMORROW
+                    title: Keep
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.platform == 'event' and trigger.event.data.action == 'MM_SKIP_TOMORROW' }}"
+        sequence:
+          - service: modern_milkman.skip_delivery
+            data:
+              skip_date: "{{ states(next_date_entity) }}"
+              donate: false
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.platform == 'event' and trigger.event.data.action == 'MM_DONATE_TOMORROW' }}"
+        sequence:
+          - service: modern_milkman.skip_delivery
+            data:
+              skip_date: "{{ states(next_date_entity) }}"
+              donate: true
