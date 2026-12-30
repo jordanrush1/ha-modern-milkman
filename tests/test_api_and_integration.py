@@ -42,6 +42,7 @@ def _install_stubs() -> None:
         BUTTON="button",
     )
     const.STATE_UNAVAILABLE = "unavailable"
+    const.EVENT_HOMEASSISTANT_STARTED = "homeassistant_started"
 
     core = _make("homeassistant.core")
     core.HomeAssistant = object
@@ -205,6 +206,7 @@ class ApiAndIntegrationTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         _install_stubs()
         sys.path.insert(0, str(REPO_ROOT))
+        cls.integration = importlib.import_module("custom_components.modern_milkman")
         cls.api = importlib.import_module("custom_components.modern_milkman.api")
         cls.calendar = importlib.import_module("custom_components.modern_milkman.calendar")
         cls.sensor = importlib.import_module("custom_components.modern_milkman.sensor")
@@ -308,6 +310,63 @@ class ApiAndIntegrationTests(unittest.TestCase):
         coord.data["next_items"] = []
         self.assertFalse(s1.available)
         self.assertFalse(b1.available)
+
+    def test_lovelace_resource_sync_create_update_noop(self) -> None:
+        class _FakeResources:
+            def __init__(self) -> None:
+                self.loaded = False
+                self.items: list[dict[str, str]] = []
+                self.load_calls = 0
+                self.created: list[dict[str, str]] = []
+                self.updated: list[tuple[str, dict[str, str]]] = []
+
+            async def async_load(self) -> None:
+                self.loaded = True
+                self.load_calls += 1
+
+            def async_items(self) -> list[dict[str, str]]:
+                return list(self.items)
+
+            async def async_create_item(self, data: dict[str, str]) -> dict[str, str]:
+                item = {"id": "res-1", "url": data["url"], "type": data["res_type"]}
+                self.items.append(item)
+                self.created.append(data)
+                return item
+
+            async def async_update_item(self, item_id: str, data: dict[str, str]) -> dict[str, str]:
+                self.updated.append((item_id, data))
+                for item in self.items:
+                    if item["id"] == item_id:
+                        item["url"] = data["url"]
+                        item["type"] = data["res_type"]
+                        return item
+                raise KeyError(item_id)
+
+        resources = _FakeResources()
+        hass = types.SimpleNamespace(data={"lovelace": types.SimpleNamespace(resources=resources)})
+        url_v1 = "/modern_milkman/frontend/modern-milkman-card.js?v=1.1.1-abcd1234"
+        url_v2 = "/modern_milkman/frontend/modern-milkman-card.js?v=1.1.2-9999eeee"
+
+        # 1. Empty -> loads and creates
+        asyncio.run(self.integration._async_sync_lovelace_resource(hass, url_v1))
+        self.assertEqual(resources.load_calls, 1)
+        self.assertEqual(resources.created, [{"res_type": "module", "url": url_v1}])
+        self.assertEqual(resources.updated, [])
+
+        # 2. Same URL -> no-op
+        asyncio.run(self.integration._async_sync_lovelace_resource(hass, url_v1))
+        self.assertEqual(len(resources.created), 1)
+        self.assertEqual(len(resources.updated), 0)
+
+        # 3. Newer hash -> updates existing without duplicating
+        asyncio.run(self.integration._async_sync_lovelace_resource(hass, url_v2))
+        self.assertEqual(len(resources.created), 1)
+        self.assertEqual(resources.updated, [("res-1", {"res_type": "module", "url": url_v2})])
+        self.assertEqual(len(resources.items), 1)
+
+        # 4. No lovelace (YAML mode) -> silent no-op
+        empty_hass = types.SimpleNamespace(data={})
+        asyncio.run(self.integration._async_sync_lovelace_resource(empty_hass, url_v2))
 
 
 if __name__ == "__main__":

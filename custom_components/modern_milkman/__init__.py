@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,8 @@ import voluptuous as vol
 from homeassistant.components import frontend
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.core import Event, HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.typing import ConfigType
@@ -53,6 +55,41 @@ class ModernMilkmanRuntimeData:
 ModernMilkmanConfigEntry = ConfigEntry[ModernMilkmanRuntimeData]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+_LOGGER = logging.getLogger(__name__)
+
+
+async def _async_sync_lovelace_resource(hass: HomeAssistant, card_url: str) -> None:
+    """Register or update the Lovelace storage resource URL for cache-busting."""
+    try:
+        lovelace = hass.data.get("lovelace")
+        resources = getattr(lovelace, "resources", None)
+        if resources is None and isinstance(lovelace, dict):
+            resources = lovelace.get("resources")
+        if resources is None or not all(
+            hasattr(resources, attr)
+            for attr in ("async_items", "async_create_item", "async_update_item")
+        ):
+            return
+        if not getattr(resources, "loaded", True) and hasattr(resources, "async_load"):
+            await resources.async_load()
+        base_path = f"{CARD_URL_BASE}/{CARD_FILENAME}"
+        for item in resources.async_items():
+            if not isinstance(item, dict):
+                continue
+            item_url = str(item.get("url") or "")
+            if item_url.split("?", 1)[0] != base_path:
+                continue
+            item_type = item.get("type") or item.get("res_type")
+            if item_url == card_url and item_type == "module":
+                return
+            await resources.async_update_item(
+                item["id"], {"res_type": "module", "url": card_url}
+            )
+            return
+        await resources.async_create_item({"res_type": "module", "url": card_url})
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug("Skipping Lovelace resource sync: %s", err)
 
 
 def _card_cache_tag(card_path: Path) -> str:
@@ -250,7 +287,17 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     cache_tag = await hass.async_add_executor_job(
         _card_cache_tag, frontend_dir / CARD_FILENAME
     )
-    frontend.add_extra_js_url(hass, f"{CARD_URL_BASE}/{CARD_FILENAME}?v={cache_tag}")
+    card_url = f"{CARD_URL_BASE}/{CARD_FILENAME}?v={cache_tag}"
+    frontend.add_extra_js_url(hass, card_url)
+
+    if getattr(hass, "is_running", False):
+        await _async_sync_lovelace_resource(hass, card_url)
+    else:
+
+        async def _on_ha_started(_event: Event) -> None:
+            await _async_sync_lovelace_resource(hass, card_url)
+
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _on_ha_started)
     return True
 
 

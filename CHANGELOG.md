@@ -4,6 +4,11 @@ All notable changes to `ha-modern-milkman` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-30
+
+### Added
+- Automatic Lovelace storage resource registration and SHA-256 cache-busting URL sync on Home Assistant startup (`_async_sync_lovelace_resource`), so future card updates automatically refresh browser and Companion App caches without manual resource edits.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added

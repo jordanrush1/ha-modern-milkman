@@ -1,3 +1,3 @@
 """Streamable HTTP MCP server for The Modern Milkman."""
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"
