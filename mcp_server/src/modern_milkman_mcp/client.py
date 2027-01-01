@@ -386,21 +386,28 @@ class ModernMilkmanMCPClient:
         if parsed is None:
             raise ModernMilkmanError(f"Invalid delivery_date: {delivery_date}")
         qty = max(1, int(quantity))
-        day_mask = 1 << parsed.weekday()
-        payload: dict[str, Any] = {
-            "productItemId": int(product_item_id),
-            "quantity": qty,
-            "isOneTime": bool(one_time),
-            "subscriptionItemSchedules": [
-                {
-                    "day": day_mask,
-                    "quantity": qty,
-                    "frequencyWeeks": max(1, int(frequency_weeks)),
-                    "startDate": parsed.isoformat(),
-                }
-            ],
-        }
-        status, data = await self._request("POST", "subscriptions", json_body=payload)
+        if one_time:
+            payload: dict[str, Any] = {
+                "otoitems": [
+                    {
+                        "productItemId": int(product_item_id),
+                        "date": parsed.isoformat(),
+                        "quantity": qty,
+                    }
+                ]
+            }
+        else:
+            day_mask = 1 << parsed.weekday()
+            payload = {
+                "wroitems": [
+                    {
+                        "productItemId": int(product_item_id),
+                        "dailyQuantities": [{"day": day_mask, "quantity": qty}],
+                        "startDate": parsed.isoformat(),
+                    }
+                ]
+            }
+        status, data = await self._request("PUT", "subscriptions", json_body=payload)
         return {"status": status, "endpoint": "subscriptions", "payload": payload, "response": data}
 
     async def update_subscription_quantity(
