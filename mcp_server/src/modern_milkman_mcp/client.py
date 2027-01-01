@@ -418,15 +418,46 @@ class ModernMilkmanMCPClient:
         day: int | str | None = None,
     ) -> dict[str, Any]:
         qty = max(0, int(quantity))
-        payload: dict[str, Any] = {
-            "subscriptionItemId": int(subscription_item_id),
-            "quantity": qty,
-        }
+        sub_item_id = int(subscription_item_id)
+        _, user_state = await self._request("GET", "user/state", allow_statuses=(200,))
+        user_state = user_state if isinstance(user_state, dict) else {}
+        customer = user_state.get("customer") or {}
+        state_user = customer.get("user") or user_state.get("user") or {}
+        customer_id = state_user.get("customerId") or customer.get("customerId")
+
+        subs_payload = await self._optional_get("subscriptions")
+        subs_payload = subs_payload if isinstance(subs_payload, dict) else {}
+        subscription_id = subs_payload.get("subscriptionId")
+        matched_item = None
+        for row in (subs_payload.get("subscriptionItems") or []) + (subs_payload.get("redeliveryItems") or []):
+            if isinstance(row, dict) and int(row.get("subscriptionItemId") or 0) == sub_item_id:
+                matched_item = row
+                if row.get("subscriptionId") is not None:
+                    subscription_id = row.get("subscriptionId")
+                break
+
         if day is not None:
             mask = day_to_bitmask(day)
             if mask is None:
                 raise ModernMilkmanError(f"Invalid weekday: {day}")
-            payload["day"] = mask
-        endpoint = f"subscriptions/{int(subscription_item_id)}"
-        status, data = await self._request("PUT", endpoint, json_body=payload)
+            daily_quantities = [{"day": mask, "quantity": qty}]
+        else:
+            existing_days = []
+            if isinstance(matched_item, dict):
+                for sched in matched_item.get("quantity") or matched_item.get("subscriptionItemSchedules") or []:
+                    if isinstance(sched, dict) and sched.get("day") is not None:
+                        existing_days.append(int(sched["day"]))
+            daily_quantities = [{"day": d, "quantity": qty} for d in (existing_days or [0])]
+
+        payload: dict[str, Any] = {
+            "subscriptionItemId": sub_item_id,
+            "dailyQuantities": daily_quantities,
+        }
+        if customer_id is not None:
+            payload["customerId"] = customer_id
+        if subscription_id is not None:
+            payload["subscriptionId"] = subscription_id
+
+        endpoint = "subscriptions/update"
+        status, data = await self._request("POST", endpoint, json_body=payload)
         return {"status": status, "endpoint": endpoint, "payload": payload, "response": data}
